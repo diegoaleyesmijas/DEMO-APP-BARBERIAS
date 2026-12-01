@@ -1,0 +1,67 @@
+# docker-compose.yml — PROPIO Demo de ventas (propio-sales-demo)
+# NO es producción. Convive con la app de Luis en el mismo VPS:
+# esta demo solo publica 8080 en el host; la producción sigue en 80/443.
+version: '3.8'
+
+services:
+  # ── PostgreSQL (demo, DB nueva y limpia) ──
+  db:
+    image: postgres:15
+    container_name: propio-demo-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: propio_demo
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Backend FastAPI (demo) ──
+  backend:
+    build: ./backend
+    container_name: propio-demo-backend
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-postgres}@db:5432/propio_demo
+      FRONTEND_URL: ${FRONTEND_URL:-https://demo.propio-app.cloud}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required — set it in .env}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://demo.propio-app.cloud}
+      RATE_LIMIT_BOOK: ${RATE_LIMIT_BOOK:-5/minute}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-"PROPIO Demo <demo@propio-app.cloud>"}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_CLAIM_EMAIL: ${VAPID_CLAIM_EMAIL:-demo@propio-app.cloud}
+      ADMIN_PANEL_URL: ${ADMIN_PANEL_URL:-https://demo.propio-app.cloud/admin.html}
+      RESET_DEMO_ALLOWED: ${RESET_DEMO_ALLOWED:-true}
+    volumes:
+      - ./.env:/app/.env:rw
+
+  # ── Nginx (estáticos + proxy) — solo puerto 8080 en el host ──
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    container_name: propio-demo-nginx
+    restart: always
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

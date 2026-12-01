@@ -1,0 +1,7 @@
+.env
+__pycache__/
+node_modules/
+test_artifacts/
+*.pyc
+.opencode-recovery/
+.opencode/
